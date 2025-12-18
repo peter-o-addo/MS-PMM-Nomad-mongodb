@@ -1,0 +1,40 @@
+
+services:
+  mongo:
+    image: percona/percona-server-mongodb:7.0
+    container_name: pbm-mongo
+    restart: always
+    command: ["mongod", "--replSet=rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    healthcheck:
+      test: mongosh localhost:27017/test --quiet --eval "db.runCommand('ping').ok" | grep -q 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  pbm:
+    image: percona/percona-backup-mongodb:2.12.0
+    container_name: pbm
+    restart: always
+    user: root
+    depends_on:
+      mongo:
+        condition: service_started
+    environment:
+      PBM_MONGODB_URI: "mongodb://mongo:27017/admin?replicaSet=rs0"
+      PBM_LOG_LEVEL: "I"
+    volumes:
+      - pbm_backups:/backups
+      - ./pbm-config.yaml:/etc/pbm/pbm-config.yaml:ro
+      - ./pbm-entrypoint.sh:/entrypoint.sh:ro
+    entrypoint: ["/entrypoint.sh"]
+
+volumes:
+  mongo_data:
+  pbm_backups:
+
